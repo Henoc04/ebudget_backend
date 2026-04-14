@@ -1,8 +1,5 @@
 package com.expertise.ebudget.budget.entity.budgetFunding;
 
-import com.expertise.ebudget.budget.entity.budget.Budget;
-import com.expertise.ebudget.budget.entity.financing.Financing;
-import jakarta.persistence.ManyToOne;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 

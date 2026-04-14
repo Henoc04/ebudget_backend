@@ -1,0 +1,79 @@
+# Environment files with secrets — NEVER commit these
+.env
+.env.production
+.env.local
+.env.*.local
+!.env.example
+
+# IDE
+.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
+
+# Build outputs
+target/
+build/
+*.jar
+*.war
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Database backups
+bd_backup/
+
+# Temporary files
+*.tmp
+*.swp
+
+# Test scripts
+test-*.ps1
+test-*.sh
+test-*.html
+quick-test.ps1
+wait-for.sh
+
+# Claude settings
+.claude/
+
+# Build artifacts
+build.log
+primora_*
+
+# Deployment packages
+ebudget-deploy-*.zip
+ebudget-deploy-*.tar.gz
+ebudget-backend*.tar.gz
+
+# Maven
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+
+# Backup files
+*.bak
+*.backup
+*.old
+*.orig
+
+# Spring Boot DevTools
+spring-boot-devtools.properties
+application-local.yml
+application-local.properties
+
+# Node modules (if any)
+node_modules/
+package-lock.json
+
+# Keep example template only
+!.env.example

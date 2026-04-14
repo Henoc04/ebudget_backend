@@ -1,182 +1,299 @@
-version: '3'
 services:
+  # ============================================
+  # INFRASTRUCTURE SERVICES
+  # ============================================
+
   postgres:
-    container_name: ms_ps_sql
-    image: postgres
+    container_name: ms_postgres
+    image: postgres:17-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       PGDATA: /var/lib/postgresql/data
     volumes:
-      - postgres:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
     ports:
-      - "${POSTGRES_PORT}:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     networks:
-      - ebudget-microservice-net
+      - ebudget-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "htt://localhost:5432"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    container_name: ms_redis
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redispassword}
+    volumes:
+      - redis_data:/data
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    networks:
+      - ebudget-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redispassword}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
 
   pgadmin:
-    container_name: ms_pg_admin
-    image: dpage/pgadmin4
+    container_name: ms_pgadmin
+    image: dpage/pgadmin4:latest
     environment:
-      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-pgadmin@pgadmin.org}
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@ebudget.com}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-admin}
       PGADMIN_CONFIG_SERVER_MODE: 'False'
     volumes:
-      - pgadmin:/var/lib/pgadmin
+      - pgadmin_data:/var/lib/pgadmin
     ports:
-      - "${PGADMIN_PORT}:80"
+      - "${PGADMIN_PORT:-5050}:80"
     networks:
-      - ebudget-microservice-net
+      - ebudget-network
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+    profiles:
+      - dev
+
+  # ============================================
+  # SPRING CLOUD INFRASTRUCTURE
+  # ============================================
 
   config-server:
     container_name: config-server
     build:
       context: ./services/config-server
-    image: config-server
+      dockerfile: Dockerfile
+    image: ebudget/config-server:latest
     ports:
-      - "${CONFIG_SERVER_PORT}:8888"
+      - "${CONFIG_SERVER_PORT:-8888}:8888"
     networks:
-      - ebudget-microservice-net
-    depends_on:
-      - pgadmin
+      - ebudget-network
+    environment:
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-native}
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8888/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
 
   discovery-server:
     container_name: discovery-server
     build:
       context: ./services/discovery
-    image: discovery-server
+      dockerfile: Dockerfile
+    image: ebudget/discovery-server:latest
     ports:
-      - "${DISCOVERY_SERVER_PORT}:8761"
+      - "${DISCOVERY_SERVER_PORT:-8761}:8761"
     networks:
-      - ebudget-microservice-net
-    restart: on-failure
+      - ebudget-network
     depends_on:
-      - config-server
+      config-server:
+        condition: service_healthy
     environment:
-      - SPRING_PROFILES_ACTIVE=native
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-native}
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8761/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
 
   gateway-service:
     container_name: gateway-service
     build:
       context: ./services/gateway
-    image: gateway-service
+      dockerfile: Dockerfile
+    image: ebudget/gateway-service:latest
     ports:
-      - "${GATEWAY_SERVICE_PORT}:8222"
-    restart: on-failure
+      - "${GATEWAY_SERVICE_PORT:-8222}:8222"
     networks:
-      - ebudget-microservice-net
+      - ebudget-network
     depends_on:
-      - config-server
-      - discovery-server
-      - center-service
-      - budget-service
+      discovery-server:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
     environment:
-      - SPRING_PROFILES_ACTIVE=native
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-native}
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - EUREKA_URL=http://discovery-server:8761/eureka/
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
+      - JWT_SECRET=${JWT_SECRET}
+      - USER_SERVICE_URL=http://user-service:8040
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8222/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ============================================
+  # APPLICATION SERVICES
+  # ============================================
+
+  user-service:
+    container_name: user-service
+    build:
+      context: ./services/user-service
+      dockerfile: Dockerfile
+    image: ebudget/user-service:latest
+    ports:
+      - "${USER_SERVICE_PORT:-8040}:8040"
+    networks:
+      - ebudget-network
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-native}
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - DATABASE_HOST=ms_postgres
+      - DATABASE_PORT=5432
+      - DATABASE_USER=${POSTGRES_USER}
+      - DATABASE_PASSWORD=${POSTGRES_PASSWORD}
+      - REDIS_HOST=ms_redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redispassword}
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_ACCESS_EXPIRATION=${JWT_ACCESS_EXPIRATION:-900000}
+      - JWT_REFRESH_EXPIRATION=${JWT_REFRESH_EXPIRATION:-604800000}
+      - EUREKA_URL=http://discovery-server:8761/eureka/
+      - SPRING_FLYWAY_VALIDATE_ON_MIGRATE=false
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8040/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
 
   center-service:
     container_name: center-service
     build:
-      context: ./services/center
-    image: center-service
+      context: ./services
+      dockerfile: center/Dockerfile
+    image: ebudget/center-service:latest
     ports:
-      - "${CENTER_SERVICE_PORT}:8050"
-    restart: on-failure
+      - "${CENTER_SERVICE_PORT:-8050}:8050"
     networks:
-      - ebudget-microservice-net
+      - ebudget-network
     depends_on:
-      - discovery-server
+      discovery-server:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
     environment:
-      - SPRING_PROFILES_ACTIVE=native
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-native}
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - DATABASE_HOST=ms_postgres
+      - DATABASE_PORT=5432
+      - DATABASE_USER=${POSTGRES_USER}
+      - DATABASE_PASSWORD=${POSTGRES_PASSWORD}
+      - USER_SERVICE_URL=http://user-service:8040
+      - JWT_SECRET=${JWT_SECRET}
+      - EUREKA_URL=http://discovery-server:8761/eureka/
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8050/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
 
   budget-service:
     container_name: budget-service
     build:
-      context: ./services/budget
-    image: budget-service
+      context: ./services
+      dockerfile: budget/Dockerfile
+    image: ebudget/budget-service:latest
     ports:
-      - "${BUDGET_SERVICE_PORT}:8060"
-    restart: on-failure
+      - "${BUDGET_SERVICE_PORT:-8060}:8060"
     networks:
-      - ebudget-microservice-net
+      - ebudget-network
     depends_on:
-      - discovery-server
+      discovery-server:
+        condition: service_healthy
+      center-service:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
     environment:
-      - SPRING_PROFILES_ACTIVE=native
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-native}
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - DATABASE_HOST=ms_postgres
+      - DATABASE_PORT=5432
+      - DATABASE_USER=${POSTGRES_USER}
+      - DATABASE_PASSWORD=${POSTGRES_PASSWORD}
+      - CENTER_SERVICE_URL=http://center-service:8050/api/v1/centers
+      - USER_SERVICE_URL=http://user-service:8040
+      - JWT_SECRET=${JWT_SECRET}
+      - EUREKA_URL=http://discovery-server:8761/eureka/
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8060/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
 
-
-  #  zookeeper:
-  #    image: confluentinc/cp-zookeeper:latest
-  #    container_name: zookeeper
-  #    environment:
-  #      ZOOKEEPER_SERVER_ID: 1
-  #      ZOOKEEPER_CLIENT_PORT: 2181
-  #      ZOOKEEPER_TICK_TIME: 2000
-  #    ports:
-  #      - 2181:2181
-  #    networks:
-  #      - microservices-net
-  #
-  #  kafka:
-  #    image: confluentinc/cp-kafka:latest
-  #    container_name: ms_kafka
-  #    ports:
-  #      - 9092:9092
-  #    depends_on:
-  #      - zookeeper
-  #    environment:
-  #      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-  #      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-  #      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-  #      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-  #      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
-  #      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
-  #    networks:
-  #      - microservices-net
-  #
-  #  mail-dev:
-  #    container_name: ms_mail_dev
-  #    image: maildev/maildev
-  #    ports:
-  #      - 1080:1080
-  #      - 1025:1025
-  #
-  #  zipkin:
-  #    container_name: zipkin
-  #    image: openzipkin/zipkin
-  #    ports:
-  #      - 9411:9411
-  #    networks:
-  #      - microservices-net
-
-
-  keycloak-ms:
-    container_name: keycloak-ms
-    image: quay.io/keycloak/keycloak:latest
+  paymentorders-service:
+    container_name: paymentorders-service
+    build:
+      context: ./services
+      dockerfile: payementorders/Dockerfile
+    image: ebudget/paymentorders-service:latest
     ports:
-      - "${KEYCLOAK_PORT}:8080"
-    environment:
-      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN}
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      - "${PAYMENTORDERS_SERVICE_PORT:-8070}:8070"
     networks:
-      - ebudget-microservice-net
-    command:
-      - "start-dev"
-    volumes:
-      - keycloak_data:/opt/keycloak/data
+      - ebudget-network
+    depends_on:
+      discovery-server:
+        condition: service_healthy
+      budget-service:
+        condition: service_healthy
+    environment:
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-native}
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - DATABASE_HOST=ms_postgres
+      - DATABASE_PORT=5432
+      - DATABASE_NAME=payment
+      - DATABASE_USER=${POSTGRES_USER}
+      - DATABASE_PASSWORD=${POSTGRES_PASSWORD}
+      - BUDGET_SERVICE_URL=http://budget-service:8060/api/v1
+      - CENTER_SERVICE_URL=http://center-service:8050/api/v1/centers
+      - USER_SERVICE_URL=http://user-service:8040
+      - JWT_SECRET=${JWT_SECRET}
+      - EUREKA_URL=http://discovery-server:8761/eureka/
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8070/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
 
 networks:
-  ebudget-microservice-net:
+  ebudget-network:
     driver: bridge
 
 volumes:
-  postgres:
-  pgadmin:
-  keycloak_data:
+  postgres_data:
+  redis_data:
+  pgadmin_data:

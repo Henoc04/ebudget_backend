@@ -1,28 +1,133 @@
 server:
   port: 8222
+
 spring:
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-#          issuer-uri: "http://localhost:9098/realms/micro-services"
-          issuer-uri: "http://keycloak-ms:8080/realms/micro-services"
-  config:
-    import: optional:configserver:http://config-server:8888
-#    import: optional:configserver:http://localhost:8888
   application:
     name: gateway-service
+  config:
+    import: optional:configserver:${CONFIG_SERVER_URL:http://config-server:8888}
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      routes:
+        - id: budget-service-base
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/budgets
+        - id: budget-service
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/budgets/**
+        - id: budget-financing
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/financing/**
+        - id: budget-nomenclatures
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/nomenclatures/**
+        - id: budget-activities
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/activities/**
+        - id: budget-subactivities
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/subactivities/**
+        - id: center-service
+          uri: lb://CENTER-SERVICE
+          predicates:
+            - Path=/api/v1/centers, /api/v1/centers/**
+        - id: user-service
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/api/v1/users/**
+        - id: auth-service
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/api/v1/auth/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 5
+                redis-rate-limiter.burstCapacity: 10
+                redis-rate-limiter.requestedTokens: 1
+        - id: role-service
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/api/v1/roles/**
+        - id: paymentOrders-service
+          uri: lb://PAYMENTORDERS-SERVICE
+          predicates:
+            - Path=/api/v1/orders, /api/v1/orders/**
+        - id: paymentOrders-suppliers
+          uri: lb://PAYMENTORDERS-SERVICE
+          predicates:
+            - Path=/api/v1/suppliers/**
+        - id: budget-proofs
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/proofs/**
+        - id: budget-recipes
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/recipes/**
+        - id: budget-budgetfundings
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/budgetfundings/**
+        - id: paymentOrders-wiretransfers-base
+          uri: lb://PAYMENTORDERS-SERVICE
+          predicates:
+            - Path=/api/v1/wiretransfers
+        - id: paymentOrders-wiretransfers
+          uri: lb://PAYMENTORDERS-SERVICE
+          predicates:
+            - Path=/api/v1/wiretransfers/**
+        - id: budget-dashboard
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/dashboard/**
+        - id: notifications-service
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/api/v1/notifications, /api/v1/notifications/**
 
+# JWT Configuration — secret MUST be provided via environment variable, no default allowed
+jwt:
+  secret: ${JWT_SECRET}
 
+# CORS Configuration
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*}
 
 eureka:
   instance:
     prefer-ip-address: true
-#    hostname: localhost
   client:
     register-with-eureka: true
     fetch-registry: true
     service-url:
-      defaultZone: http://discovery-server:8761/eureka/
-#      defaultZone: http://${eureka.instance.hostname}:${server.port}/eureka/
+      defaultZone: ${EUREKA_URL:http://discovery-server:8761/eureka/}
 
+logging:
+  level:
+    root: ${LOG_LEVEL:INFO}
+    com.expertise.ebudget: ${LOG_LEVEL:INFO}
+    org.springframework.security: ${SECURITY_LOG_LEVEL:WARN}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    export:
+      prometheus:
+        enabled: true

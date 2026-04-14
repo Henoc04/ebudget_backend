@@ -14,6 +14,11 @@ import java.math.BigDecimal;
 @Getter
 @Builder
 @Entity
+@Table(indexes = {
+    @Index(name = "idx_subactivity_activity_id",     columnList = "activity_id"),
+    @Index(name = "idx_subactivity_nomenclature_id", columnList = "nomenclature_id"),
+    @Index(name = "idx_subactivity_financing_id",    columnList = "financing_id")
+})
 public class SubActivity {
 
     @Id
@@ -23,6 +28,9 @@ public class SubActivity {
     private Integer quantity;
     private Integer frequency;
     private BigDecimal unitCost;
+    private Integer paidFrequency;
+    private Integer quantityPaid;
+    private BigDecimal actualUnitCost;
 
     @ManyToOne
     @JoinColumn(name = "activity_id")

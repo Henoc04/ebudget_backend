@@ -1,12 +1,10 @@
 package com.expertise.ebudget.budget.entity.financing;
 
 import com.expertise.ebudget.budget.entity.budgetFunding.BudgetFunding;
-import com.expertise.ebudget.budget.entity.recipe.Recipe;
 import com.expertise.ebudget.budget.entity.subActivity.SubActivity;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.math.BigDecimal;
 import java.util.List;
 
 @AllArgsConstructor

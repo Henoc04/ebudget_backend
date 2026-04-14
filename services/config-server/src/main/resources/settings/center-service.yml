@@ -1,23 +1,29 @@
 server:
   port: 8050
+
 spring:
   application:
     name: center-service
   datasource:
-    url: jdbc:postgresql://ms_ps_sql:5432/center
-#    url: jdbc:postgresql://localhost:5432/center
-    username: postgres
-    password: root
+    url: jdbc:postgresql://${DATABASE_HOST:ms_postgres}:${DATABASE_PORT:5432}/center
+    username: ${DATABASE_USER:postgres}
+    password: ${DATABASE_PASSWORD:root}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: ${JPA_DDL_AUTO:validate}
     database: postgresql
     database-platform: org.hibernate.dialect.PostgreSQLDialect
+    show-sql: ${JPA_SHOW_SQL:false}
   flyway:
     baseline-on-migrate: true
     enabled: true
     baseline-description: "init"
-    baseline-version: 0
+    baseline-version: 1
     user: ${spring.datasource.username}
     password: ${spring.datasource.password}
+
+logging:
+  level:
+    root: ${LOG_LEVEL:INFO}
+    com.expertise.ebudget: ${LOG_LEVEL:INFO}

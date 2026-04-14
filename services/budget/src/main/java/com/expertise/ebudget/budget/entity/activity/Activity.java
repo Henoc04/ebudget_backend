@@ -13,6 +13,9 @@ import java.util.List;
 @Setter
 @Builder
 @Entity
+@Table(indexes = {
+    @Index(name = "idx_activity_budget_id", columnList = "budget_id")
+})
 public class Activity {
 
     @Id

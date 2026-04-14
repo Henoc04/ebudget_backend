@@ -1,40 +1,163 @@
 server:
   port: 8222
+
 spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:ms_redis}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   cloud:
     discovery:
       enabled: true
     gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOriginPatterns: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,https://bethelisconsulting.freeboxos.fr,http://bethelisconsulting.freeboxos.fr}
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+              - HEAD
+            allowedHeaders:
+              - "*"
+            exposedHeaders:
+              - Authorization
+              - Content-Disposition
+              - Content-Type
+              - X-Tenant-ID
+              - X-User-ID
+              - X-User-Email
+              - X-User-Roles
+              - X-Total-Count
+              - X-Page-Number
+              - X-Page-Size
+              - Access-Control-Allow-Origin
+              - Access-Control-Allow-Credentials
+            allowCredentials: true
+            maxAge: 3600
+        add-to-simple-url-handler-mapping: true
       discovery:
         locator:
           enabled: true
           lower-case-service-id: true
       routes:
+        # Authentication routes (public)
+        - id: auth-service
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/api/v1/auth/**
+
+        # User management routes
+        - id: user-service
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/api/v1/users/**
+
+        # Role management routes
+        - id: role-service
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/api/v1/roles/**
+
+        # Center service routes
         - id: center-service
           uri: lb://CENTER-SERVICE
           predicates:
-            - Path=/api/v1/centers/**
-        - id: budget-budgets
+            - Path=/api/v1/centers, /api/v1/centers/**
+
+        - id: center-regions
+          uri: lb://CENTER-SERVICE
+          predicates:
+            - Path=/api/v1/regions, /api/v1/regions/**
+
+        # Budget service routes
+        - id: budget-service
           uri: lb://BUDGET-SERVICE
           predicates:
-            - Path=/api/v1/budgets/**
+            - Path=/api/v1/budgets, /api/v1/budgets/**
+
         - id: budget-financing
           uri: lb://BUDGET-SERVICE
           predicates:
             - Path=/api/v1/financing/**
+
         - id: budget-nomenclatures
           uri: lb://BUDGET-SERVICE
           predicates:
             - Path=/api/v1/nomenclatures/**
+
         - id: budget-categories
           uri: lb://BUDGET-SERVICE
           predicates:
             - Path=/api/v1/nomenclatures/categories/**
+
         - id: budget-subactivities
           uri: lb://BUDGET-SERVICE
           predicates:
             - Path=/api/v1/subactivities/**
+
         - id: budget-activities
           uri: lb://BUDGET-SERVICE
           predicates:
             - Path=/api/v1/activities/**
+
+        - id: budget-proofs
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/proofs/**
+
+        - id: budget-recipes
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/recipes/**
+
+        - id: budget-budgetfundings
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/budgetfundings/**
+
+        # Payment orders service routes
+        - id: paymentOrders-service
+          uri: lb://PAYMENTORDERS-SERVICE
+          predicates:
+            - Path=/api/v1/orders, /api/v1/orders/**
+
+        - id: paymentOrders-suppliers
+          uri: lb://PAYMENTORDERS-SERVICE
+          predicates:
+            - Path=/api/v1/suppliers, /api/v1/suppliers/**
+
+        - id: paymentOrders-wiretransfers
+          uri: lb://PAYMENTORDERS-SERVICE
+          predicates:
+            - Path=/api/v1/wiretransfers, /api/v1/wiretransfers/**
+
+        - id: budget-dashboard
+          uri: lb://BUDGET-SERVICE
+          predicates:
+            - Path=/api/v1/dashboard/**
+
+        # Notification routes (user-service) — /internal is intentionally excluded (microservice-only)
+        - id: notifications-service
+          uri: lb://USER-SERVICE
+          predicates:
+            - Path=/api/v1/notifications, /api/v1/notifications/unread-count, /api/v1/notifications/read-all, /api/v1/notifications/{id}/read
+
+# JWT Configuration
+jwt:
+  secret: ${JWT_SECRET}
+
+# CORS
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://localhost:*,http://127.0.0.1:*,https://bethelisconsulting.freeboxos.fr,http://bethelisconsulting.freeboxos.fr}
+
+# Logging
+logging:
+  level:
+    com.expertise.ebudget: INFO
+    org.springframework.cloud.gateway: INFO

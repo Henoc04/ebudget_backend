@@ -1,9 +1,48 @@
 spring:
   config:
     import: optional:configserver:http://config-server:8888
-#    import: optional:configserver:http://localhost:8888
   application:
     name: center-service
 
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      minimum-idle: 3
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      connection-timeout: 30000
+
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 20
+          fetch_size: 50
+        order_inserts: true
+        order_updates: true
+        generate_statistics: false
+
 server:
   port: 8050
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+logging:
+  level:
+    root: ${LOG_LEVEL:WARN}
+    com.expertise.ebudget.center: ${APP_LOG_LEVEL:INFO}
+    com.expertise.ebudget.common.security: WARN
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN

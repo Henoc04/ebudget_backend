@@ -2,7 +2,6 @@ package com.expertise.ebudget.center.entity;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 
 import java.math.BigDecimal;
 
@@ -12,11 +11,11 @@ public record CenterRequest(
         String name,
         @NotBlank(message = "The location of center is blank")
         String location,
-        @NotBlank(message = "The manager of center is not define")
         String manager,
-        @NotNull(message = "The amount of center can not be null")
-        @Positive(message = "The amount of center most be positive")
+        @NotNull(message = "The amount of center must not be null")
         BigDecimal amount,
-        String iban
-) {
-}
+        String iban,
+        Long regionId,
+        StructureType type,
+        Long managerId
+) {}

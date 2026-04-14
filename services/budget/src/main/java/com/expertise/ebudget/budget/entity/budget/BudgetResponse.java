@@ -1,11 +1,8 @@
 package com.expertise.ebudget.budget.entity.budget;
 
-import com.expertise.ebudget.budget.entity.activity.Activity;
 import com.expertise.ebudget.budget.entity.activity.ActivityResponse;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 public record BudgetResponse(
@@ -13,6 +10,16 @@ public record BudgetResponse(
         Integer year,
         String description,
         Long centerId,
-        List<ActivityResponse> activities
+        BudgetStatus status,
+        Integer version,
+        LocalDateTime submittedAt,
+        LocalDateTime validatedAt,
+        String validatedBy,
+        List<ActivityResponse> activities,
+        String signedDocumentName,
+        LocalDateTime signedDocumentUploadedAt,
+        String correctionComment,
+        String correctionRequestedBy,
+        LocalDateTime correctionRequestedAt
 ) {
 }

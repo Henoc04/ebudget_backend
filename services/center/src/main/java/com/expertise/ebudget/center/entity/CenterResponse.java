@@ -8,6 +8,9 @@ public record CenterResponse(
         String location,
         String manager,
         BigDecimal amount,
-        String iban
-) {
-}
+        String iban,
+        Long regionId,
+        String regionName,
+        StructureType type,
+        Long managerId
+) {}

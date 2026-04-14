@@ -11,7 +11,6 @@ import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 
 @AllArgsConstructor
 @Service
@@ -37,9 +36,19 @@ public class BudgetFundingMapper {
                         budgetFunding.getBudget().getYear(),
                         budgetFunding.getBudget().getDescription(),
                         budgetFunding.getBudget().getCenterId(),
+                        budgetFunding.getBudget().getStatus(),
+                        budgetFunding.getBudget().getVersion(),
+                        budgetFunding.getBudget().getSubmittedAt(),
+                        budgetFunding.getBudget().getValidatedAt(),
+                        budgetFunding.getBudget().getValidatedBy(),
                         budgetFunding.getBudget().getActivities().stream()
                                 .map(activityMapper::fromActivity)
-                                .toList()
+                                .toList(),
+                        budgetFunding.getBudget().getSignedDocumentName(),
+                        budgetFunding.getBudget().getSignedDocumentUploadedAt(),
+                        budgetFunding.getBudget().getCorrectionComment(),
+                        budgetFunding.getBudget().getCorrectionRequestedBy(),
+                        budgetFunding.getBudget().getCorrectionRequestedAt()
                 ),
                 new FinancingResponse(
                         budgetFunding.getFinancing().getId(),

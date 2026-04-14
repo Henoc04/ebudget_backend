@@ -3,7 +3,7 @@ server:
 eureka:
   instance:
     prefer-ip-address: true
-#    hostname: localhost
+#    hostname: 192.168.1.163
   client:
     register-with-eureka: false
     fetch-registry: false

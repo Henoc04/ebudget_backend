@@ -1,0 +1,29 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'gateway-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['gateway:8222']
+
+  - job_name: 'user-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['user-service:8070']
+
+  - job_name: 'budget-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['budget-service:8081']
+
+  - job_name: 'center-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['center-service:8082']
+
+  - job_name: 'paymentorders-service'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['paymentorders-service:8083']

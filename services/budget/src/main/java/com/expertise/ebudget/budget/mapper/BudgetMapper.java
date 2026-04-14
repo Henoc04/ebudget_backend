@@ -3,9 +3,13 @@ package com.expertise.ebudget.budget.mapper;
 import com.expertise.ebudget.budget.entity.budget.Budget;
 import com.expertise.ebudget.budget.entity.budget.BudgetRequest;
 import com.expertise.ebudget.budget.entity.budget.BudgetResponse;
+import com.expertise.ebudget.budget.entity.budget.BudgetStatus;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
+
+import java.util.Collections;
+import java.util.Optional;
 
 @AllArgsConstructor
 @Service
@@ -18,6 +22,7 @@ public class BudgetMapper {
                 .year(request.year())
                 .description(request.description())
                 .centerId(request.centerId())
+                .status(BudgetStatus.DRAFT)
                 .build();
     }
 
@@ -27,9 +32,21 @@ public class BudgetMapper {
                 budget.getYear(),
                 budget.getDescription(),
                 budget.getCenterId(),
-                budget.getActivities().stream()
+                budget.getStatus(),
+                budget.getVersion(),
+                budget.getSubmittedAt(),
+                budget.getValidatedAt(),
+                budget.getValidatedBy(),
+                Optional.ofNullable(budget.getActivities())
+                        .orElse(Collections.emptyList())
+                        .stream()
                         .map(activityMapper::fromActivity)
-                        .toList()
+                        .toList(),
+                budget.getSignedDocumentName(),
+                budget.getSignedDocumentUploadedAt(),
+                budget.getCorrectionComment(),
+                budget.getCorrectionRequestedBy(),
+                budget.getCorrectionRequestedAt()
         );
     }
 }
