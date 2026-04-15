@@ -1,46 +1,47 @@
 # ===========================================
-# Stage 1: Build config-server
+# Build context: ./backend  (set in render.yaml)
 # ===========================================
+
+# Stage 1: Build
 FROM eclipse-temurin:21-jdk-alpine AS build
 WORKDIR /build
 
-# Install Maven
 RUN apk add --no-cache maven
 
-# Copy source
+# Copy parent POM first (needed for Maven parent resolution)
 COPY pom.xml ./pom.xml
-COPY src ./src
+COPY services/config-server/pom.xml ./services/config-server/pom.xml
 
-# Build the application
-RUN mvn clean package -DskipTests "-Dmaven.test.skip=true"
+# Pre-fetch dependencies (cached layer if POMs don't change)
+RUN mvn install -N -q && \
+    mvn dependency:go-offline -f services/config-server/pom.xml -B || true
+
+# Copy source
+COPY services/config-server/src ./services/config-server/src
+
+# Build
+RUN mvn clean package -DskipTests -f services/config-server/pom.xml
 
 # ===========================================
 # Stage 2: Production image
 # ===========================================
 FROM eclipse-temurin:21-jre-alpine
 
-# Add non-root user for security
 RUN addgroup -g 1001 -S appgroup && adduser -u 1001 -S appuser -G appgroup
 
 WORKDIR /app
 
-# Copy the built jar
-COPY --from=build /build/target/*.jar app.jar
+COPY --from=build /build/services/config-server/target/*.jar app.jar
 
-# Change ownership
 RUN chown -R appuser:appgroup /app
 
-# Switch to non-root user
 USER appuser
 
-# Expose port
 EXPOSE 8888
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8888/actuator/health || exit 1
+    CMD wget --no-verbose --tries=1 --spider http://localhost:${PORT:-8888}/actuator/health || exit 1
 
-# JVM options for containers
 ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
 
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -Dserver.port=${PORT:-8888} -jar app.jar"]
