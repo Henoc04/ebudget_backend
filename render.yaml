@@ -1,0 +1,283 @@
+# ===========================================
+# eBudget — Render Blueprint
+# https://render.com/docs/blueprint-spec
+#
+# Deployer sur Render :
+#   1. Pousser ce repo sur GitHub
+#   2. Dashboard Render → New → Blueprint → selectionner ce repo
+#   3. Render cree tous les services et bases de donnees automatiquement
+#   4. Renseigner les secrets marques "sync: false" dans le Dashboard :
+#        - JWT_SECRET           : chaine aleatoire longue (≥64 chars)
+#        - CORS_ALLOWED_ORIGINS : URL du frontend (ex: https://ebudget.onrender.com)
+#
+# Architecture :
+#   - ebudget-gateway            : seul service public (HTTPS)
+#   - ebudget-config-server      : prive (config Spring Cloud)
+#   - ebudget-discovery          : prive (Eureka)
+#   - ebudget-user-service       : prive (auth + users)
+#   - ebudget-center-service     : prive (centres de gestion)
+#   - ebudget-budget-service     : prive (budgets + activites)
+#   - ebudget-paymentorders-service : prive (mandats + virements)
+#
+# PLANS : tous sur "starter" ($7/service/mois).
+#         Changer en "free" pour les tests (spin-down apres inactivite).
+# ===========================================
+
+services:
+
+  # =========================================
+  # INFRASTRUCTURE — Config Server (Prive)
+  # =========================================
+  - type: pserv
+    name: ebudget-config-server
+    runtime: docker
+    dockerfilePath: ./backend/services/config-server/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    # Pas d'env vars supplementaires — la config native est embarquee dans le JAR
+
+  # =========================================
+  # INFRASTRUCTURE — Service Discovery / Eureka (Prive)
+  # =========================================
+  - type: pserv
+    name: ebudget-discovery
+    runtime: docker
+    dockerfilePath: ./backend/services/discovery/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    envVars:
+      - key: SPRING_CONFIG_IMPORT
+        value: optional:configserver:http://ebudget-config-server:10000
+
+  # =========================================
+  # API GATEWAY — Point d'entree public (Web)
+  # =========================================
+  - type: web
+    name: ebudget-gateway
+    runtime: docker
+    dockerfilePath: ./backend/services/gateway/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SPRING_CONFIG_IMPORT
+        value: optional:configserver:http://ebudget-config-server:10000
+      - key: EUREKA_URL
+        value: http://ebudget-discovery:10000/eureka/
+      # !! A renseigner dans le Dashboard Render apres creation
+      - key: JWT_SECRET
+        sync: false
+      # Ex: https://ebudget.onrender.com  (ou * pour tout autoriser en dev)
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+
+  # =========================================
+  # USER SERVICE (Prive)
+  # =========================================
+  - type: pserv
+    name: ebudget-user-service
+    runtime: docker
+    dockerfilePath: ./backend/services/user-service/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    envVars:
+      # Override l'URL localhost hardcodee dans application.yml
+      - key: SPRING_CONFIG_IMPORT
+        value: optional:configserver:http://ebudget-config-server:10000
+      - key: EUREKA_URL
+        value: http://ebudget-discovery:10000/eureka/
+      - key: JWT_SECRET
+        sync: false
+      # PostgreSQL — injecte automatiquement depuis ebudget-users-db
+      - key: DATABASE_HOST
+        fromDatabase:
+          name: ebudget-users-db
+          property: host
+      - key: DATABASE_PORT
+        fromDatabase:
+          name: ebudget-users-db
+          property: port
+      - key: DATABASE_USER
+        fromDatabase:
+          name: ebudget-users-db
+          property: user
+      - key: DATABASE_PASSWORD
+        fromDatabase:
+          name: ebudget-users-db
+          property: password
+      # Redis — pour blacklist tokens et rate limiting
+      - key: REDIS_HOST
+        fromService:
+          type: redis
+          name: ebudget-redis
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          type: redis
+          name: ebudget-redis
+          property: port
+      - key: REDIS_PASSWORD
+        fromService:
+          type: redis
+          name: ebudget-redis
+          property: password
+
+  # =========================================
+  # CENTER SERVICE (Prive)
+  # =========================================
+  - type: pserv
+    name: ebudget-center-service
+    runtime: docker
+    dockerfilePath: ./backend/services/center/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    envVars:
+      - key: SPRING_CONFIG_IMPORT
+        value: optional:configserver:http://ebudget-config-server:10000
+      - key: EUREKA_URL
+        value: http://ebudget-discovery:10000/eureka/
+      - key: JWT_SECRET
+        sync: false
+      # PostgreSQL — injecte automatiquement depuis ebudget-center-db
+      # Le ENTRYPOINT construit : jdbc:postgresql://DB_HOST:DB_PORT/DB_NAME
+      - key: DB_HOST
+        fromDatabase:
+          name: ebudget-center-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: ebudget-center-db
+          property: port
+      - key: DB_USER
+        fromDatabase:
+          name: ebudget-center-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: ebudget-center-db
+          property: password
+      - key: DB_NAME
+        fromDatabase:
+          name: ebudget-center-db
+          property: database
+
+  # =========================================
+  # BUDGET SERVICE (Prive)
+  # =========================================
+  - type: pserv
+    name: ebudget-budget-service
+    runtime: docker
+    dockerfilePath: ./backend/services/budget/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    envVars:
+      - key: SPRING_CONFIG_IMPORT
+        value: optional:configserver:http://ebudget-config-server:10000
+      - key: EUREKA_URL
+        value: http://ebudget-discovery:10000/eureka/
+      - key: JWT_SECRET
+        sync: false
+      # PostgreSQL
+      - key: DB_HOST
+        fromDatabase:
+          name: ebudget-budget-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: ebudget-budget-db
+          property: port
+      - key: DB_USER
+        fromDatabase:
+          name: ebudget-budget-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: ebudget-budget-db
+          property: password
+      - key: DB_NAME
+        fromDatabase:
+          name: ebudget-budget-db
+          property: database
+      # Communication inter-services (Feign vers center-service)
+      # Spring Boot relaxed binding: application.config.center-url → APPLICATION_CONFIG_CENTER_URL
+      - key: APPLICATION_CONFIG_CENTER_URL
+        value: http://ebudget-center-service:10000/api/v1/centers
+
+  # =========================================
+  # PAYMENT ORDERS SERVICE (Prive)
+  # =========================================
+  - type: pserv
+    name: ebudget-paymentorders-service
+    runtime: docker
+    dockerfilePath: ./backend/services/payementorders/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    envVars:
+      - key: SPRING_CONFIG_IMPORT
+        value: optional:configserver:http://ebudget-config-server:10000
+      - key: EUREKA_URL
+        value: http://ebudget-discovery:10000/eureka/
+      - key: JWT_SECRET
+        sync: false
+      # PostgreSQL
+      - key: DB_HOST
+        fromDatabase:
+          name: ebudget-payment-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: ebudget-payment-db
+          property: port
+      - key: DB_USER
+        fromDatabase:
+          name: ebudget-payment-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: ebudget-payment-db
+          property: password
+      - key: DB_NAME
+        fromDatabase:
+          name: ebudget-payment-db
+          property: database
+      # Communication inter-services — variables directement referencees dans application.yml
+      # application.config.budget-url: ${BUDGET_SERVICE_URL:...}
+      - key: BUDGET_SERVICE_URL
+        value: http://ebudget-budget-service:10000/api/v1
+      # application.config.center-url: ${CENTER_SERVICE_URL:...}
+      - key: CENTER_SERVICE_URL
+        value: http://ebudget-center-service:10000/api/v1/centers
+
+  # =========================================
+  # REDIS — Cache + Token Blacklist
+  # =========================================
+  - type: redis
+    name: ebudget-redis
+    plan: starter
+    maxmemoryPolicy: allkeys-lru
+
+# =========================================
+# BASES DE DONNEES POSTGRESQL
+# Chaque microservice a sa propre BDD.
+# Les migrations Flyway creent le schema au demarrage.
+# =========================================
+databases:
+  - name: ebudget-users-db
+    databaseName: users_db
+    user: ebudget_user
+    plan: starter
+
+  - name: ebudget-center-db
+    databaseName: center
+    user: ebudget_user
+    plan: starter
+
+  - name: ebudget-budget-db
+    databaseName: budget
+    user: ebudget_user
+    plan: starter
+
+  - name: ebudget-payment-db
+    databaseName: payment
+    user: ebudget_user
+    plan: starter
