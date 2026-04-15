@@ -105,22 +105,13 @@ services:
         fromDatabase:
           name: ebudget-users-db
           property: password
-      # Redis — pour blacklist tokens et rate limiting
-      - key: REDIS_HOST
+      # Redis — connectionString = redis://:password@host:port
+      # Spring Boot 3.x : spring.data.redis.url prend le dessus sur host/port/password
+      - key: SPRING_DATA_REDIS_URL
         fromService:
           type: redis
           name: ebudget-redis
-          property: host
-      - key: REDIS_PORT
-        fromService:
-          type: redis
-          name: ebudget-redis
-          property: port
-      - key: REDIS_PASSWORD
-        fromService:
-          type: redis
-          name: ebudget-redis
-          property: password
+          property: connectionString
 
   # =========================================
   # CENTER SERVICE (Prive)
@@ -255,6 +246,7 @@ services:
     name: ebudget-redis
     plan: starter
     maxmemoryPolicy: allkeys-lru
+    ipAllowList: []  # Acces interne uniquement (services prives Render)
 
 # =========================================
 # BASES DE DONNEES POSTGRESQL
